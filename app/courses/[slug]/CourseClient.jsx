@@ -938,7 +938,7 @@ export default function CourseClient({
 
           <div className="mt-8 flex flex-col sm:flex-row gap-4">
             <Link
-              href="/apply"
+              href={`/apply?course=${encodeURIComponent(course.title)}`}
               className="bg-[#FFC107] text-black px-8 py-3 rounded-full font-semibold hover:bg-[#FFD700] transition-colors duration-300 text-center"
             >
               Apply Now

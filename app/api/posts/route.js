@@ -4,7 +4,6 @@ import jwt from "jsonwebtoken";
 import { getPosts, createPost } from "@/lib/posts";
 import { verifyToken } from "@/lib/auth";
 
-const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key";
 
 // function verifyToken(req) {
 //   const authHeader = req.headers.get("authorization");

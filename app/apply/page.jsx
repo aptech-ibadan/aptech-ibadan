@@ -1,13 +1,19 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { CheckCircle2, Loader2, MapPin, ArrowRight, Flame } from "lucide-react";
-import { COURSE } from "@/const";
-
-const GOOGLE_SCRIPT_URL = process.env.NEXT_PUBLIC_GOOGLE_SCRIPT_URL;
-
-const CENTRES = ["Agodi", "Ring Road", "Bodija"];
+import { CheckCircle2, Loader2, MapPin, Tag } from "lucide-react";
+import { blackFriday, formatFriday, getBlackFridayState } from "@/data/blackFriday";
+import {
+  ALL_COURSES,
+  CENTRES,
+  COURSE_GROUPS,
+  EDUCATION_LEVELS,
+  GENDERS,
+  REFERRAL_SOURCES,
+  SCHEDULES,
+} from "@/data/applyOptions";
+import { validateApplication } from "@/lib/applications";
 
 const STEPS = [
   { title: "Apply", text: "Tell us who you are and the course you want." },
@@ -15,20 +21,23 @@ const STEPS = [
   { title: "Start learning", text: "Secure your place and begin at your chosen centre." },
 ];
 
-const emptyForm = { name: "", email: "", phone: "", centre: "", notes: "" };
+const emptyForm = {
+  fullName: "",
+  email: "",
+  phone: "",
+  gender: "",
+  dateOfBirth: "",
+  educationLevel: "",
+  course: "",
+  centre: "",
+  schedule: "",
+  referralSource: "",
+  notes: "",
+};
 
 const inputClass =
   "w-full rounded-lg border border-white/15 bg-white/5 px-4 py-3 text-white placeholder:text-white/40 outline-none transition focus:border-[#FFC107] focus:ring-2 focus:ring-[#FFC107]/30";
-
-const validate = (form, course) => {
-  const errors = {};
-  if (form.name.trim().length < 2) errors.name = "Enter your full name.";
-  if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) errors.email = "Enter a valid email address.";
-  if (form.phone.replace(/\D/g, "").length < 10) errors.phone = "Enter a valid phone number.";
-  if (!form.centre) errors.centre = "Choose a centre.";
-  if (!course) errors.course = "Choose a course.";
-  return errors;
-};
+const selectClass = `${inputClass} appearance-none bg-[#0b1a55] [&>optgroup]:bg-[#071347] [&_option]:bg-[#071347]`;
 
 const Field = ({ id, label, error, children }) => (
   <div>
@@ -44,53 +53,106 @@ const Field = ({ id, label, error, children }) => (
   </div>
 );
 
+// Sidebar card for "Black Friday Every Friday". Computed after mount so the
+// static page never shows a stale state; renders nothing once December ends.
+const BlackFridayNotice = () => {
+  const [state, setState] = useState(null);
+  useEffect(() => {
+    const check = () => setState(getBlackFridayState());
+    check();
+    const id = setInterval(check, 60 * 1000);
+    return () => clearInterval(id);
+  }, []);
+  if (!state || state.phase === "over") return null;
+  const live = state.phase === "live";
+
+  return (
+    <div
+      className={`rounded-2xl border p-6 ${
+        live ? "border-[#FFC107] bg-[#FFC107] text-black" : "border-white/10 bg-black text-white"
+      }`}
+    >
+      <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest">
+        <Tag size={14} /> Black Friday Every Friday
+      </p>
+      <p className="mt-1 font-semibold">
+        {live
+          ? `It’s Black Friday. Apply today and lock in ${blackFriday.discount}% off any course.`
+          : `Apply on ${formatFriday(state.window.date)} to get ${blackFriday.discount}% off any course.`}
+      </p>
+      <p className={`mt-1 text-sm ${live ? "text-black/70" : "text-gray-400"}`}>
+        {live ? "Ends at midnight tonight." : "Every Friday in December, midnight to midnight."}
+      </p>
+    </div>
+  );
+};
+
 const Apply = () => {
   const [form, setForm] = useState(emptyForm);
-  const [course, setCourse] = useState("");
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState("idle"); // idle | sending | sent | failed
+  const [failMessage, setFailMessage] = useState("");
   const [honeypot, setHoneypot] = useState("");
+  const [lockedOffer, setLockedOffer] = useState("");
+
+  // Preselect a course from links like /apply?course=Diploma%20in%20Network%20Administration
+  // (read after mount so the page itself stays statically rendered).
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("course");
+    if (wanted && ALL_COURSES.includes(wanted)) {
+      setForm((f) => ({ ...f, course: wanted }));
+    }
+  }, []);
 
   const update = (field) => (e) => {
     setForm((f) => ({ ...f, [field]: e.target.value }));
     if (errors[field]) setErrors((er) => ({ ...er, [field]: undefined }));
   };
 
+  // Shared props for a text-like input bound to `field`.
+  const bind = (field) => ({
+    id: field,
+    name: field,
+    value: form[field],
+    onChange: update(field),
+    "aria-invalid": !!errors[field],
+    "aria-describedby": errors[field] ? `${field}-error` : undefined,
+  });
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (honeypot) return; // bots fill hidden fields
 
-    const found = validate(form, course);
+    const { errors: found } = validateApplication(form);
     setErrors(found);
-    if (Object.keys(found).length) return;
-
-    if (!GOOGLE_SCRIPT_URL) {
-      setStatus("failed");
+    if (Object.keys(found).length) {
+      document.getElementById(Object.keys(found)[0])?.focus();
       return;
     }
 
     setStatus("sending");
+    setFailMessage("");
     try {
-      // The same Google Apps Script used by the contact form. The extra context is
-      // folded into `message` so it lands in the existing sheet columns.
-      await fetch(GOOGLE_SCRIPT_URL, {
+      const res = await fetch("/api/applications", {
         method: "POST",
-        mode: "no-cors",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: form.name.trim(),
-          email: form.email.trim(),
-          phone: form.phone.trim(),
-          course,
-          centre: form.centre,
-          message: `[APPLICATION] Course: ${course} | Centre: ${form.centre}${
-            form.notes.trim() ? ` | Notes: ${form.notes.trim()}` : ""
-          }`,
-        }),
+        body: JSON.stringify({ ...form, company: honeypot }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data.errors) {
+          setErrors(data.errors);
+          setFailMessage("Please fix the highlighted fields and submit again.");
+        } else {
+          setFailMessage("");
+        }
+        setStatus("failed");
+        return;
+      }
+      setLockedOffer(data.offer || "");
       setStatus("sent");
       setForm(emptyForm);
-      setCourse("");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       console.error(err);
       setStatus("failed");
@@ -135,20 +197,7 @@ const Apply = () => {
             ))}
           </ol>
 
-          <Link
-            href="/locked-in-ember"
-            className="group flex items-center justify-between gap-4 rounded-2xl border border-orange-300/30 bg-gradient-to-br from-orange-500/20 to-red-500/10 p-6 transition hover:border-orange-300/60"
-          >
-            <div>
-              <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-orange-200">
-                <Flame size={14} /> Locked-In Ember · ends Oct 29
-              </p>
-              <p className="mt-1 font-semibold">
-                Apply now to be in line for the campaign discount and rewards.
-              </p>
-            </div>
-            <ArrowRight className="shrink-0 transition group-hover:translate-x-1" size={20} />
-          </Link>
+          <BlackFridayNotice />
 
           <div className="rounded-2xl border border-white/10 bg-white/5 p-6">
             <p className="flex items-center gap-2 font-semibold">
@@ -173,6 +222,11 @@ const Apply = () => {
                 Thank you. An advisor will contact you shortly to confirm your
                 course and next steps.
               </p>
+              {lockedOffer && (
+                <p className="mx-auto mt-4 w-fit rounded-full bg-[#FFC107] px-4 py-1.5 text-sm font-bold text-black">
+                  {lockedOffer} locked in
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => setStatus("idle")}
@@ -186,48 +240,49 @@ const Apply = () => {
               <h2 className="text-xl font-bold">Your details</h2>
 
               <div className="grid gap-5 sm:grid-cols-2">
-                <Field id="name" label="Full name" error={errors.name}>
-                  <input
-                    id="name"
-                    name="name"
-                    autoComplete="name"
-                    value={form.name}
-                    onChange={update("name")}
-                    placeholder="e.g. Ayo Adeyemi"
-                    aria-invalid={!!errors.name}
-                    aria-describedby={errors.name ? "name-error" : undefined}
-                    className={inputClass}
-                  />
+                <Field id="fullName" label="Full name" error={errors.fullName}>
+                  <input {...bind("fullName")} autoComplete="name" placeholder="e.g. Ayo Adeyemi" className={inputClass} />
                 </Field>
                 <Field id="phone" label="Phone / WhatsApp" error={errors.phone}>
-                  <input
-                    id="phone"
-                    name="phone"
-                    type="tel"
-                    autoComplete="tel"
-                    value={form.phone}
-                    onChange={update("phone")}
-                    placeholder="e.g. 0803 000 0000"
-                    aria-invalid={!!errors.phone}
-                    aria-describedby={errors.phone ? "phone-error" : undefined}
-                    className={inputClass}
-                  />
+                  <input {...bind("phone")} type="tel" autoComplete="tel" placeholder="e.g. 0803 000 0000" className={inputClass} />
+                </Field>
+                <Field id="email" label="Email address" error={errors.email}>
+                  <input {...bind("email")} type="email" autoComplete="email" placeholder="you@example.com" className={inputClass} />
+                </Field>
+                <Field id="dateOfBirth" label="Date of birth (optional)" error={errors.dateOfBirth}>
+                  <input {...bind("dateOfBirth")} type="date" autoComplete="bday" className={`${inputClass} [color-scheme:dark]`} />
+                </Field>
+                <Field id="gender" label="Gender (optional)" error={errors.gender}>
+                  <select {...bind("gender")} className={selectClass}>
+                    <option value="">Select…</option>
+                    {GENDERS.map((g) => (
+                      <option key={g} value={g}>{g}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field id="educationLevel" label="Highest qualification" error={errors.educationLevel}>
+                  <select {...bind("educationLevel")} className={selectClass}>
+                    <option value="">Select…</option>
+                    {EDUCATION_LEVELS.map((l) => (
+                      <option key={l} value={l}>{l}</option>
+                    ))}
+                  </select>
                 </Field>
               </div>
 
-              <Field id="email" label="Email address" error={errors.email}>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  value={form.email}
-                  onChange={update("email")}
-                  placeholder="you@example.com"
-                  aria-invalid={!!errors.email}
-                  aria-describedby={errors.email ? "email-error" : undefined}
-                  className={inputClass}
-                />
+              <h2 className="border-t border-white/10 pt-6 text-xl font-bold">Your course</h2>
+
+              <Field id="course" label="Course of interest" error={errors.course}>
+                <select {...bind("course")} className={selectClass}>
+                  <option value="">Choose a course…</option>
+                  {COURSE_GROUPS.map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.courses.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
               </Field>
 
               <fieldset>
@@ -236,7 +291,7 @@ const Apply = () => {
                   {CENTRES.map((c) => (
                     <label
                       key={c}
-                      className={`cursor-pointer rounded-full border px-5 py-2 text-sm font-semibold transition ${
+                      className={`cursor-pointer rounded-full border px-5 py-2 text-sm font-semibold transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#FFC107]/50 ${
                         form.centre === c
                           ? "border-[#FFC107] bg-[#FFC107] text-black"
                           : "border-white/20 bg-white/5 text-white hover:border-white/50"
@@ -244,6 +299,7 @@ const Apply = () => {
                     >
                       <input
                         type="radio"
+                        id={c === CENTRES[0] ? "centre" : undefined}
                         name="centre"
                         value={c}
                         checked={form.centre === c}
@@ -260,45 +316,50 @@ const Apply = () => {
               </fieldset>
 
               <fieldset>
-                <legend className="mb-1.5 block text-sm font-semibold">Course of interest</legend>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {COURSE.map((c) => (
+                <legend className="mb-1.5 block text-sm font-semibold">Preferred class schedule</legend>
+                <div className="flex flex-wrap gap-3">
+                  {SCHEDULES.map((s) => (
                     <label
-                      key={c}
-                      className={`cursor-pointer rounded-lg border px-4 py-3 text-sm font-semibold transition ${
-                        course === c
-                          ? "border-[#FFC107] bg-[#FFC107]/15 text-[#FFC107]"
-                          : "border-white/15 bg-white/5 text-white hover:border-white/40"
+                      key={s}
+                      className={`cursor-pointer rounded-full border px-5 py-2 text-sm font-semibold transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#FFC107]/50 ${
+                        form.schedule === s
+                          ? "border-[#FFC107] bg-[#FFC107] text-black"
+                          : "border-white/20 bg-white/5 text-white hover:border-white/50"
                       }`}
                     >
                       <input
                         type="radio"
-                        name="course"
-                        value={c}
-                        checked={course === c}
-                        onChange={() => {
-                          setCourse(c);
-                          if (errors.course) setErrors((er) => ({ ...er, course: undefined }));
-                        }}
+                        id={s === SCHEDULES[0] ? "schedule" : undefined}
+                        name="schedule"
+                        value={s}
+                        checked={form.schedule === s}
+                        onChange={update("schedule")}
                         className="sr-only"
                       />
-                      {c}
+                      {s}
                     </label>
                   ))}
                 </div>
-                {errors.course && (
-                  <p role="alert" className="mt-1 text-sm text-red-300">{errors.course}</p>
+                {errors.schedule && (
+                  <p role="alert" className="mt-1 text-sm text-red-300">{errors.schedule}</p>
                 )}
               </fieldset>
 
+              <Field id="referralSource" label="How did you hear about us? (optional)">
+                <select {...bind("referralSource")} className={selectClass}>
+                  <option value="">Select…</option>
+                  {REFERRAL_SOURCES.map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+              </Field>
+
               <Field id="notes" label="Anything we should know? (optional)">
                 <textarea
-                  id="notes"
-                  name="notes"
+                  {...bind("notes")}
                   rows={3}
-                  value={form.notes}
-                  onChange={update("notes")}
-                  placeholder="Preferred class schedule, questions about fees, etc."
+                  maxLength={2000}
+                  placeholder="Questions about fees, start dates, payment plans, etc."
                   className={inputClass}
                 />
               </Field>
@@ -317,8 +378,12 @@ const Apply = () => {
 
               {status === "failed" && (
                 <p role="alert" className="rounded-lg border border-red-400/40 bg-red-500/10 p-3 text-sm text-red-200">
-                  We couldn’t send your application. Please try again, or{" "}
-                  <Link href="/contact" className="underline">contact a centre</Link> directly.
+                  {failMessage || (
+                    <>
+                      We couldn’t send your application. Please try again, or{" "}
+                      <Link href="/contact" className="underline">contact a centre</Link> directly.
+                    </>
+                  )}
                 </p>
               )}
 

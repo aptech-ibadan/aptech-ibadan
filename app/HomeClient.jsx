@@ -2,7 +2,7 @@
 
 import Campus from "@/components/Campus";
 import CampaignPopup from "@/components/offers/CampaignPopup";
-import EmberOfferBanner from "@/components/offers/EmberOfferBanner";
+import BlackFridayBanner from "@/components/offers/BlackFridayBanner";
 import Enroll from "@/components/Enroll";
 import OpenDay from "@/components/OpenDay";
 
@@ -23,7 +23,7 @@ const HomeClient = () => {
       <CampaignPopup open={open} setOpen={setOpen} />
       <Hero />
       <div className="bg-[#020B2D] pt-10">
-        <EmberOfferBanner />
+        <BlackFridayBanner />
       </div>
       <GlobalAlliance />
       {/* <Partners /> */}

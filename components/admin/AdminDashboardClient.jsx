@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import ApplicationsSection from "./ApplicationsSection";
 
 const emptyPostForm = {
   title: "",
@@ -1005,6 +1006,7 @@ const AdminDashboardClient = () => {
   const [error, setError] = useState("");
   const [posts, setPosts] = useState([]);
   const [offers, setOffers] = useState([]);
+  const [applications, setApplications] = useState([]);
   const [selectedPost, setSelectedPost] = useState(null);
   const [selectedOffer, setSelectedOffer] = useState(null);
   const [postForm, setPostForm] = useState(emptyPostForm);
@@ -1026,12 +1028,14 @@ const AdminDashboardClient = () => {
     setLoading(true);
     setError("");
     try {
-      const [postsData, offersData] = await Promise.all([
+      const [postsData, offersData, applicationsData] = await Promise.all([
         fetchJson("/api/posts"),
         fetchJson("/api/offers"),
+        fetchJson("/api/applications"),
       ]);
       setPosts(postsData);
       setOffers(offersData);
+      setApplications(applicationsData);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -1205,6 +1209,43 @@ const AdminDashboardClient = () => {
     }
   };
 
+  const updateApplication = async (id, updates) => {
+    setWorking(true);
+    setError("");
+    try {
+      const updated = await fetchJson(`/api/applications/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updates),
+      });
+      setApplications((list) => list.map((a) => (a._id === id ? updated : a)));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  // Returns true when deleted, so the section can clear its selection.
+  const deleteApplication = async (app) => {
+    if (!confirm(`Delete the application from "${app.fullName}"? This cannot be undone.`))
+      return false;
+    setWorking(true);
+    setError("");
+    try {
+      await fetchJson(`/api/applications/${app._id}`, { method: "DELETE" });
+      setApplications((list) => list.filter((a) => a._id !== app._id));
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const newApplications = applications.filter((a) => a.status === "new").length;
+
   const handleLogout = async () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
@@ -1245,6 +1286,12 @@ const AdminDashboardClient = () => {
             >
               Offers
             </button>
+            <button
+              className={`tab-btn ${activeTab === "applications" ? "active" : ""}`}
+              onClick={() => setActiveTab("applications")}
+            >
+              Applications{newApplications ? ` (${newApplications})` : ""}
+            </button>
           </div>
           <button className="btn btn-sm" onClick={loadData} disabled={working}>
             Refresh
@@ -1260,23 +1307,29 @@ const AdminDashboardClient = () => {
           <div>
             <div className="page-eyebrow">
               <span className="eyebrow-dot" />
-              Content Management
+              {activeTab === "applications" ? "Admissions" : "Content Management"}
             </div>
             <h1 className="page-title">
               {activeTab === "posts" ? (
                 <>
                   <span>Blog</span> Posts
                 </>
-              ) : (
+              ) : activeTab === "offers" ? (
                 <>
                   Active <span>Offers</span>
+                </>
+              ) : (
+                <>
+                  Course <span>Applications</span>
                 </>
               )}
             </h1>
             <p className="page-sub">
               {activeTab === "posts"
                 ? `${posts.length} post${posts.length !== 1 ? "s" : ""} · Select from the list to edit, or fill the form to create new`
-                : `${offers.length} active offer${offers.length !== 1 ? "s" : ""} · Manage campaign content and promotions`}
+                : activeTab === "offers"
+                  ? `${offers.length} active offer${offers.length !== 1 ? "s" : ""} · Manage campaign content and promotions`
+                  : `${applications.length} application${applications.length !== 1 ? "s" : ""} · ${newApplications} new · Submitted from /apply`}
             </p>
           </div>
           {/* <span className="status-live"><span className="live-dot" />Live</span> */}
@@ -1311,6 +1364,13 @@ const AdminDashboardClient = () => {
             handleGenerateSlug={handleGenerateSlug}
             onDelete={deletePost}
             setPostForm={setPostForm}
+          />
+        ) : activeTab === "applications" ? (
+          <ApplicationsSection
+            applications={applications}
+            working={working}
+            onUpdate={updateApplication}
+            onDelete={deleteApplication}
           />
         ) : (
           <OffersSection

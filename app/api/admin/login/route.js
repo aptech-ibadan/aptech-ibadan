@@ -5,7 +5,7 @@ import jwt from "jsonwebtoken";
 import User from "@/model/User";
 import dbConnect from "@/lib/mongodb";
 
-const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key";
+import { JWT_SECRET } from "@/lib/auth";
 
 export async function POST(req) {
   try {
