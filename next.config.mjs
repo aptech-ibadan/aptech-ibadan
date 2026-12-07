@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // The Locked-In Ember campaign page was removed; send old shared links to current offers.
+  async redirects() {
+    return [{ source: "/locked-in-ember", destination: "/offers", permanent: true }];
+  },
   images: {
     remotePatterns: [
       {
