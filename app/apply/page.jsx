@@ -2,8 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { CheckCircle2, Loader2, MapPin, Tag } from "lucide-react";
-import { blackFriday, formatFriday, getBlackFridayState } from "@/data/blackFriday";
+import { CheckCircle2, Loader2, MapPin } from "lucide-react";
 import {
   ALL_COURSES,
   CENTRES,
@@ -53,47 +52,12 @@ const Field = ({ id, label, error, children }) => (
   </div>
 );
 
-// Sidebar card for "Black Friday Every Friday". Computed after mount so the
-// static page never shows a stale state; renders nothing once December ends.
-const BlackFridayNotice = () => {
-  const [state, setState] = useState(null);
-  useEffect(() => {
-    const check = () => setState(getBlackFridayState());
-    check();
-    const id = setInterval(check, 60 * 1000);
-    return () => clearInterval(id);
-  }, []);
-  if (!state || state.phase === "over") return null;
-  const live = state.phase === "live";
-
-  return (
-    <div
-      className={`rounded-2xl border p-6 ${
-        live ? "border-[#FFC107] bg-[#FFC107] text-black" : "border-white/10 bg-black text-white"
-      }`}
-    >
-      <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest">
-        <Tag size={14} /> Black Friday Every Friday
-      </p>
-      <p className="mt-1 font-semibold">
-        {live
-          ? `It’s Black Friday. Apply today and lock in ${blackFriday.discount}% off any course.`
-          : `Apply on ${formatFriday(state.window.date)} to get ${blackFriday.discount}% off any course.`}
-      </p>
-      <p className={`mt-1 text-sm ${live ? "text-black/70" : "text-gray-400"}`}>
-        {live ? "Ends at midnight tonight." : "Every Friday in December, midnight to midnight."}
-      </p>
-    </div>
-  );
-};
-
 const Apply = () => {
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState("idle"); // idle | sending | sent | failed
   const [failMessage, setFailMessage] = useState("");
   const [honeypot, setHoneypot] = useState("");
-  const [lockedOffer, setLockedOffer] = useState("");
 
   // Preselect a course from links like /apply?course=Diploma%20in%20Network%20Administration
   // (read after mount so the page itself stays statically rendered).
@@ -149,7 +113,6 @@ const Apply = () => {
         setStatus("failed");
         return;
       }
-      setLockedOffer(data.offer || "");
       setStatus("sent");
       setForm(emptyForm);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -197,8 +160,6 @@ const Apply = () => {
             ))}
           </ol>
 
-          <BlackFridayNotice />
-
           <div className="rounded-2xl border border-white/10 bg-white/5 p-6">
             <p className="flex items-center gap-2 font-semibold">
               <MapPin size={16} className="text-[#FFC107]" /> Our centres
@@ -222,11 +183,6 @@ const Apply = () => {
                 Thank you. An advisor will contact you shortly to confirm your
                 course and next steps.
               </p>
-              {lockedOffer && (
-                <p className="mx-auto mt-4 w-fit rounded-full bg-[#FFC107] px-4 py-1.5 text-sm font-bold text-black">
-                  {lockedOffer} locked in
-                </p>
-              )}
               <button
                 type="button"
                 onClick={() => setStatus("idle")}

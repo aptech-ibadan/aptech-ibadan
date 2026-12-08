@@ -5,7 +5,6 @@ import { verifyToken } from "@/lib/auth";
 import { validateApplication } from "@/lib/applications";
 import { APPLICATION_STATUSES } from "@/data/applyOptions";
 import Application from "@/model/Application";
-import { blackFriday, getBlackFridayState } from "@/data/blackFriday";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +24,7 @@ async function copyToSheet(app) {
         phone: app.phone,
         course: app.course,
         centre: app.centre,
-        message: `[APPLICATION]${app.offer ? ` [${app.offer}]` : ""} Course: ${app.course} | Centre: ${app.centre} | Schedule: ${app.schedule} | Education: ${app.educationLevel}${
+        message: `[APPLICATION] Course: ${app.course} | Centre: ${app.centre} | Schedule: ${app.schedule} | Education: ${app.educationLevel}${
           app.notes ? ` | Notes: ${app.notes}` : ""
         }`,
       }),
@@ -55,15 +54,12 @@ export async function POST(req) {
 
   try {
     await dbConnect();
-    const offer =
-      getBlackFridayState().phase === "live" ? blackFriday.offerTag : undefined;
     const doc = await Application.create({
       ...data,
-      offer,
       dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : undefined,
     });
-    await copyToSheet({ ...data, offer });
-    return NextResponse.json({ ok: true, id: String(doc._id), offer }, { status: 201 });
+    await copyToSheet(data);
+    return NextResponse.json({ ok: true, id: String(doc._id) }, { status: 201 });
   } catch (error) {
     console.error("Application save failed:", error);
     return NextResponse.json(

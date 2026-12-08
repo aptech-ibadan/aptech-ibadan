@@ -1,7 +1,6 @@
 "use client";
 
 import Campus from "@/components/Campus";
-import BlackFridayBanner from "@/components/offers/BlackFridayBanner";
 import Enroll from "@/components/Enroll";
 import OpenDay from "@/components/OpenDay";
 
@@ -18,9 +17,6 @@ const HomeClient = () => {
   return (
     <div>
       <Hero />
-      <div className="bg-[#020B2D] pt-10">
-        <BlackFridayBanner />
-      </div>
       <GlobalAlliance />
       {/* <Partners /> */}
       <Work />

@@ -14,8 +14,8 @@ const ApplicationSchema = new mongoose.Schema(
     schedule: { type: String, trim: true },
     referralSource: { type: String, trim: true },
     notes: { type: String, trim: true },
-    // Promotion the applicant qualified for when they applied, e.g. "Black Friday · 10% off".
-    // Set by the server from the submission time, never by the browser.
+    // Promotion the applicant qualified for when they applied. Set only by the
+    // server, never by the browser. No promotion currently sets it.
     offer: { type: String, trim: true },
     // Admissions workflow, edited from the admin dashboard.
     status: { type: String, default: "new", index: true },
